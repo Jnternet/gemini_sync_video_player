@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SyncPlay · 本地视频多端同步播放器</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">▶</div>
+        <div>
+          <h1>SyncPlay</h1>
+          <span class="subtitle">本地视频多端同步 · SHA-256 Hash 校验</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group">
+          <label for="roomInput">房间号</label>
+          <input id="roomInput" type="text" maxlength="32" placeholder="输入房间号" />
+          <button id="joinRoomBtn" class="btn btn-secondary">切换房间</button>
+          <button id="copyInviteBtn" class="btn btn-primary">复制邀请链接</button>
+        </div>
+
+        <div class="control-group">
+          <label for="nameInput">昵称</label>
+          <input id="nameInput" type="text" maxlength="24" placeholder="你的昵称" />
+        </div>
+
+        <div id="connBadge" class="conn-badge connecting">
+          <span class="dot"></span>
+          <span id="connText">连接中...</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="player-column">
+        <div id="playerStage" class="player-stage">
+          <video id="videoPlayer" controls playsinline preload="metadata"></video>
+
+          <div id="dropOverlay" class="drop-overlay">
+            <div class="drop-card">
+              <div class="drop-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="4" width="20" height="16" rx="3" />
+                  <polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none" />
+                </svg>
+              </div>
+              <h2>选择或拖入本地视频文件</h2>
+              <p>视频仅在本地播放，不会上传到服务器；系统将自动计算 SHA-256 Hash 与房间成员核对一致。</p>
+              <button id="overlaySelectBtn" class="btn btn-primary btn-lg">选择本地视频</button>
+            </div>
+          </div>
+
+          <div id="autoplayBanner" class="autoplay-banner hidden">
+            <span>浏览器拦截了自动播放，点击以同步房间画面</span>
+            <button id="unlockPlayBtn" class="btn btn-primary btn-sm">立即同步播放</button>
+          </div>
+
+          <div id="syncToast" class="sync-toast hidden"></div>
+        </div>
+
+        <div class="file-panel">
+          <div class="file-panel-top">
+            <div class="file-actions">
+              <input id="fileInput" type="file" accept="video/*" hidden />
+              <button id="selectFileBtn" class="btn btn-primary">选择 / 更换视频</button>
+              <button id="resyncBtn" class="btn btn-secondary" title="手动对齐到房间当前进度">对齐房间进度</button>
+              <button id="setRoomHashBtn" class="btn btn-outline hidden" title="将当前本地视频设为房间所有成员的参考 Hash">设为房间参考视频</button>
+            </div>
+
+            <div class="rate-controls">
+              <span>倍速:</span>
+              <button class="rate-btn" data-rate="0.5">0.5x</button>
+              <button class="rate-btn active" data-rate="1">1x</button>
+              <button class="rate-btn" data-rate="1.25">1.25x</button>
+              <button class="rate-btn" data-rate="1.5">1.5x</button>
+              <button class="rate-btn" data-rate="2">2x</button>
+            </div>
+          </div>
+
+          <div id="hashProgressWrap" class="hash-progress-wrap hidden">
+            <div class="hash-progress-label">
+              <span>正在计算视频文件 SHA-256 Hash...</span>
+              <span id="hashProgressText">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="hashProgressBar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="hash-status-row">
+            <div class="local-file-meta">
+              <div class="meta-item">
+                <span class="meta-label">本地文件:</span>
+                <span id="localFileName" class="meta-value">未选择</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">本地 Hash:</span>
+                <code id="localFileHash" class="hash-code">-</code>
+                <button id="copyHashBtn" class="btn-icon hidden" title="复制完整 Hash">复制</button>
+              </div>
+            </div>
+
+            <div id="hashMatchBadge" class="hash-badge none">等待加载本地视频</div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <div class="card">
+          <div class="card-header">
+            <h3>房间参考视频 (Hash)</h3>
+          </div>
+          <div class="card-body ref-video-body">
+            <div class="ref-row">
+              <span class="ref-label">文件名</span>
+              <span id="roomFileName" class="ref-value">尚未设定</span>
+            </div>
+            <div class="ref-row">
+              <span class="ref-label">文件大小</span>
+              <span id="roomFileSize" class="ref-value">-</span>
+            </div>
+            <div class="ref-row">
+              <span class="ref-label">参考 Hash</span>
+              <code id="roomFileHash" class="hash-code">-</code>
+            </div>
+            <div class="ref-row">
+              <span class="ref-label">设定者</span>
+              <span id="roomHashSetter" class="ref-value">-</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>在线成员 (<span id="memberCount">0</span>)</h3>
+          </div>
+          <ul id="memberList" class="member-list"></ul>
+        </div>
+
+        <div class="card activity-card">
+          <div class="card-header">
+            <h3>同步动态</h3>
+          </div>
+          <ul id="activityList" class="activity-list"></ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
