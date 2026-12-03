@@ -89,11 +89,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" syncplay-linux-x64.tar.gz syncplay-windows-x64.zip --clobber
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" syncplay-linux-x64.tar.gz syncplay-windows-x64.zip --repo "$REPO" --clobber
           else
             gh release create "$TAG" syncplay-linux-x64.tar.gz syncplay-windows-x64.zip \
+              --repo "$REPO" \
               --title "SyncPlay $TAG" \
               --notes "Portable SyncPlay executables for Linux (x64) and Windows (x64). Extract and run \`syncplay\` / \`syncplay.exe\` alongside \`config.toml\`."
           fi
