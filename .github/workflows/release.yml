@@ -1,0 +1,92 @@
+name: Build & Release Portable Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            archive: syncplay-linux-x64.tar.gz
+          - os: windows-latest
+            archive: syncplay-windows-x64.zip
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build portable executable
+        run: npm run build
+
+      - name: Include README in dist
+        shell: bash
+        run: cp README.md dist/README.md
+
+      - name: Package Linux archive
+        if: runner.os == 'Linux'
+        run: tar -czf "${{ matrix.archive }}" -C dist .
+
+      - name: Package Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist\* -DestinationPath "${{ matrix.archive }}"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v1.0.0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" syncplay-linux-x64.tar.gz syncplay-windows-x64.zip --clobber
+          else
+            gh release create "$TAG" syncplay-linux-x64.tar.gz syncplay-windows-x64.zip \
+              --title "SyncPlay $TAG" \
+              --notes "Portable SyncPlay executables for Linux (x64) and Windows (x64). Extract and run \`syncplay\` / \`syncplay.exe\` alongside \`config.toml\`."
+          fi

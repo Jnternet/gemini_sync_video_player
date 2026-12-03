@@ -50,21 +50,22 @@ async function build() {
   fs.copyFileSync(nodeBin, binPath);
   fs.chmodSync(binPath, 0o755);
 
-  const postjectBin = path.join(rootDir, 'node_modules', '.bin', 'postject');
-  execFileSync(
-    postjectBin,
-    [
-      binPath,
-      'NODE_SEA_BLOB',
-      blobPath,
-      '--sentinel-fuse',
-      'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2',
-    ],
-    {
-      cwd: rootDir,
-      stdio: 'inherit',
-    }
-  );
+  const postjectCli = require.resolve('postject/dist/cli.js');
+  const postjectArgs = [
+    postjectCli,
+    binPath,
+    'NODE_SEA_BLOB',
+    blobPath,
+    '--sentinel-fuse',
+    'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2',
+  ];
+  if (process.platform === 'darwin') {
+    postjectArgs.push('--macho-segment-name', 'NODE_SEA');
+  }
+  execFileSync(nodeBin, postjectArgs, {
+    cwd: rootDir,
+    stdio: 'inherit',
+  });
 
   console.log('4/4 Copying config.toml and cleaning temporary build files...');
   fs.copyFileSync(path.join(rootDir, 'config.toml'), path.join(distDir, 'config.toml'));
